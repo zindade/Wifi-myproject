@@ -1,0 +1,132 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #0b1120;
+    color: #e2e8f0;
+    font-family: Arial, sans-serif;
+}
+
+header {
+    padding: 30px 5%;
+    background: #111827;
+    border-bottom: 1px solid #334155;
+}
+
+h1 {
+    color: #38bdf8;
+    margin: 0;
+}
+
+h2 {
+    color: #e2e8f0;
+}
+
+p {
+    color: #94a3b8;
+}
+
+main {
+    max-width: 1400px;
+    margin: auto;
+    padding: 30px;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 20px;
+}
+
+.card, section {
+    background: #111827;
+    padding: 25px;
+    border: 1px solid #334155;
+    border-radius: 12px;
+}
+
+.card h2 {
+    font-size: 36px;
+    color: #38bdf8;
+}
+
+section {
+    margin-top: 25px;
+    overflow-x: auto;
+}
+
+.controller {
+    background: #1d4ed8;
+    width: fit-content;
+    padding: 15px 25px;
+    margin: 20px auto;
+    border-radius: 8px;
+}
+
+.topology {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 35px;
+    padding: 20px;
+}
+
+.network {
+    text-align: center;
+}
+
+.ap {
+    background: #065f46;
+    padding: 15px;
+    border-radius: 8px;
+    margin-bottom: 15px;
+}
+
+.clients {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+}
+
+.station {
+    background: #1e293b;
+    border: 1px solid #38bdf8;
+    padding: 20px;
+    border-radius: 8px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 15px;
+    text-align: left;
+    border-bottom: 1px solid #334155;
+}
+
+th {
+    color: #38bdf8;
+}
+
+pre {
+    background: #020617;
+    color: #4ade80;
+    padding: 20px;
+    border-radius: 8px;
+    white-space: pre-wrap;
+}
+
+button {
+    background: #2563eb;
+    color: white;
+    padding: 15px 25px;
+    margin-top: 25px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}

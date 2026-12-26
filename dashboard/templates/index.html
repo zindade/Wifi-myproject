@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>WiFi Security Monitor</title>
+
+    <link rel="stylesheet"
+          href="/static/style.css">
+</head>
+
+<body>
+
+<header>
+    <h1>WiFi Security Monitor</h1>
+    <p>Wireless Network Security Laboratory</p>
+</header>
+
+<main>
+
+    <div class="cards">
+
+        <div class="card">
+            <h2>{{ stations | length }}</h2>
+            <p>Wireless Stations</p>
+        </div>
+
+        <div class="card">
+            <h2>{{ arp_records | length }}</h2>
+            <p>ARP Records</p>
+        </div>
+
+        <div class="card">
+            <h2>SDN</h2>
+            <p>Network Architecture</p>
+        </div>
+
+    </div>
+
+    <section>
+        <h2>Wireless Network Topology</h2>
+
+        <div class="controller">
+            SDN Controller
+        </div>
+
+        <div class="topology">
+
+            {% for ssid, clients in access_points.items() %}
+
+            <div class="network">
+
+                <div class="ap">
+                    {{ ssid }}
+                </div>
+
+                <div class="clients">
+
+                    {% for station in clients %}
+
+                    <div class="station">
+                        {{ station.station }}
+                        <br>
+                        {{ station.signal | default("N/A") }} dBm
+                    </div>
+
+                    {% endfor %}
+
+                </div>
+
+            </div>
+
+            {% else %}
+                <p>No wireless report available.</p>
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+    <section>
+        <h2>Wireless Monitoring</h2>
+
+        <p>Report: {{ wireless_report or "Unavailable" }}</p>
+
+        <table>
+            <tr>
+                <th>Station</th>
+                <th>SSID</th>
+                <th>BSSID</th>
+                <th>Frequency</th>
+                <th>Signal</th>
+                <th>Status</th>
+            </tr>
+
+            {% for station in stations %}
+            <tr>
+                <td>{{ station.station }}</td>
+                <td>{{ station.ssid }}</td>
+                <td>{{ station.bssid }}</td>
+                <td>{{ station.frequency }}</td>
+                <td>{{ station.signal }}</td>
+                <td>{{ station.status }}</td>
+            </tr>
+            {% endfor %}
+
+        </table>
+    </section>
+
+    <section>
+        <h2>ARP Monitoring</h2>
+
+        <p>Report: {{ arp_report or "Unavailable" }}</p>
+
+        <table>
+            <tr>
+                <th>Station</th>
+                <th>IP Address</th>
+                <th>MAC Address</th>
+                <th>State</th>
+            </tr>
+
+            {% for record in arp_records %}
+            <tr>
+                <td>{{ record.station }}</td>
+                <td>{{ record.ip }}</td>
+                <td>{{ record.mac }}</td>
+                <td>{{ record.state }}</td>
+            </tr>
+            {% endfor %}
+
+        </table>
+    </section>
+
+    <section>
+        <h2>Wireless Security Alerts</h2>
+
+        <pre>{{ wireless_alerts }}</pre>
+    </section>
+
+    <section>
+        <h2>ARP Security Alerts</h2>
+
+        <pre>{{ arp_alerts }}</pre>
+    </section>
+
+    <button onclick="location.reload()">
+        Refresh Reports
+    </button>
+
+</main>
+
+</body>
+</html>
