@@ -1,491 +1,394 @@
-# Wifi-myproject
+# WiFi Security Monitor — Wireless Network Security Lab
 
-Laboratório pessoal de redes wireless e cibersegurança desenvolvido em Python, com recurso ao **Mininet-WiFi**. O objetivo é aprender a criar topologias IEEE 802.11, validar a conectividade e desenvolver ferramentas de monitorização e análise de segurança em ambientes virtuais autorizados.
+A Python-based cybersecurity portfolio project for emulating IEEE 802.11 networks, collecting wireless and ARP telemetry, and detecting configuration anomalies through rule-based analysis. Built on Mininet-WiFi in a dedicated Ubuntu Server virtual machine, with a Flask dashboard for visualizing saved observations.
 
-## 1. Objetivos
+**Author:** Daniel Silva · **Stack:** Python 3 · Linux · Mininet-WiFi · Open vSwitch · Flask · HTML/CSS · Git
 
-- Aplicar conhecimentos de redes, Linux e programação Python.
-- Criar e testar Access Points e estações wireless virtuais sem hardware adicional.
-- Explorar endereçamento IP, ICMP, SSID, BSSID, canais, frequências e RSSI.
-- Desenvolver ferramentas de monitorização e análise defensiva de redes wireless.
-- Documentar a aprendizagem, os testes e os problemas de instalação através do Git e GitHub.
+## Dashboard preview
 
-## 2. Ferramenta utilizada: Mininet-WiFi
+![WiFi Security Monitor showing four wireless stations, SSID groups and wireless telemetry](docs/screenshots/imagemB.png)
 
-O [Mininet-WiFi](https://github.com/intrig-unicamp/mininet-wifi) é um emulador open-source de redes wireless e SDN (Software-Defined Networking), desenvolvido a partir do Mininet. Permite criar Access Points e estações virtualizadas utilizando o sistema Linux e o módulo `mac80211_hwsim`.
+*Dashboard overview: four associated stations, two ARP observations and wireless telemetry from the laboratory.*
 
-| Componente | Função |
-| --- | --- |
-| [Mininet-WiFi](https://mininet-wifi.github.io/) | Emulação de topologias wireless |
-| [Mininet](https://mininet.org/) | Emulação de redes e namespaces |
-| [mac80211_hwsim](https://wireless.docs.kernel.org/en/latest/en/users/drivers/mac80211_hwsim.html) | Simulação de rádios IEEE 802.11 |
-| [Open vSwitch](https://www.openvswitch.org/) | Switching virtual |
-| OpenFlow | Comunicação entre controlador SDN e equipamentos de rede |
-| Xvfb | Ecrã virtual para dependências gráficas em ambiente headless |
-| Python | Criação de topologias e ferramentas de análise |
+![Wireless and ARP monitoring tables and two medium severity wireless alerts](docs/screenshots/imagemA.png)
 
-## 3. Arquitetura do laboratório
+*Security analysis: two unexpected-frequency alerts for sta1 and sta2; two reachable ARP entries for the reference host. The ARP alert panel correctly indicates that a trusted baseline or usable data is unavailable.*
+
+The wireless and ARP reports shown above were collected in separate laboratory runs. The dashboard combines the latest saved report for each category; it is not a real-time capture or a synchronized network snapshot.
+
+## Project highlights
+
+- Emulated wireless topologies with one or two access points, up to four wireless stations and an SDN controller.
+- Connectivity validation with ICMP and Linux networking tools.
+- Wireless telemetry collection: SSID, BSSID, association status, frequency, signal strength, bitrate and UTC timestamp.
+- Passive ARP neighbor-table monitoring inside virtual stations.
+- JSON reports and baseline-driven anomaly detection.
+- Synthetic security-event testing and an integration test using controlled configuration drift.
+- Local Flask dashboard displaying network groups, monitoring tables and detector output.
+- Eleven automated unit tests covering the wireless and ARP detection logic.
+
+## Architecture
 
 ```text
-Computador principal (Ubuntu)
-    ├── Terminal SSH
-    └── VirtualBox
-         └── Ubuntu Server 24.04 LTS (wifi-lab)
-              ├── OpenSSH Server
-              ├── Python 3.12
-              ├── Mininet-WiFi + Open vSwitch
-              ├── Xvfb
-              └── Wifi-myproject
-                   └── GitHub
+Host workstation (Ubuntu)
+  ├─ SSH client / browser
+  └─ VirtualBox: Ubuntu Server 24.04 LTS (wifi-lab)
+       ├─ Mininet-WiFi + Open vSwitch + virtual radios
+       │     ├─ Wireless topologies
+       │     └─ ARP reference-host scenario
+       │
+       ├─ Wireless monitor        ARP monitor
+       │           └──────┬───────────┘
+       │              JSON reports
+       │           ┌──────┴───────────┐
+       ├─ Wireless detector      ARP detector
+       │           └──────┬───────────┘
+       └─ Flask dashboard (127.0.0.1:5000)
+                      ↑
+               Local SSH tunnel
 ```
 
-O Ubuntu Server foi escolhido para trabalhar através do terminal, sem instalar um ambiente Desktop completo. A rede wireless é simulada por software; não é necessário um adaptador Wi-Fi USB.
+The normal multi-AP topology uses two SSIDs on the same IPv4 subnet:
 
-## 4. Configuração da máquina virtual
+```text
+                 SDN controller (c0)
+                   /                \
+                ap1 ---------------- ap2
+             Lab-A / ch 1        Lab-B / ch 11
+               /     \             /     \
+            sta1     sta2        sta3     sta4
+```
 
-1. Criar uma máquina virtual no Oracle VirtualBox com Ubuntu Server 24.04 LTS (AMD64).
-2. Durante a instalação, criar o utilizador `daniel` e atribuir o hostname `wifi-lab`.
-3. Utilizar NAT no primeiro adaptador de rede para instalação e atualizações.
-4. Concluir a instalação e iniciar sessão no terminal.
+| Station | IPv4 address | Expected SSID | Expected frequency |
+| --- | --- | --- | --- |
+| sta1 | 192.168.10.1/24 | Lab-A | 2412 MHz |
+| sta2 | 192.168.10.2/24 | Lab-A | 2412 MHz |
+| sta3 | 192.168.10.3/24 | Lab-B | 2462 MHz |
+| sta4 | 192.168.10.4/24 | Lab-B | 2462 MHz |
 
-Recomendação para uma nova VM: 2 vCPU, 4 GB de RAM e disco de 30 GB ou superior. Ajustar aos recursos disponíveis no host.
+The APs are connected by a virtual Ethernet link. Different SSIDs do not imply IP segmentation. A separate ARP scenario connects two virtual stations and a wired reference host (h1, 192.168.10.254/24) to one AP; h1 is not configured as a router.
 
-Atualizar o sistema e verificar Python:
+## Repository structure
+
+```text
+Wifi-myproject/
+├── topologies/
+│   ├── basic_topology.py
+│   ├── multiple_access_points.py
+│   └── configuration_drift.py
+├── scenarios/
+│   └── arp_security/
+│       └── arp_lab.py
+├── tools/
+│   ├── __init__.py
+│   ├── wireless_monitor.py
+│   └── arp_monitor.py
+├── detection/
+│   ├── anomaly_detector.py
+│   └── arp_detector.py
+├── simulations/
+│   └── rogue_ap_simulation.py
+├── tests/
+│   ├── test_anomaly_detector.py
+│   └── test_arp_detector.py
+├── dashboard/
+│   ├── app.py
+│   ├── templates/index.html
+│   └── static/style.css
+├── docs/screenshots/
+│   ├── imagemA.png
+│   └── imagemB.png
+├── reports/                 # generated locally; ignored by Git
+├── .gitignore
+└── README.md
+```
+
+## Technology and prerequisites
+
+| Technology | Purpose |
+| --- | --- |
+| Oracle VirtualBox / Ubuntu Server 24.04 LTS | Dedicated headless laboratory |
+| Python 3.12 | Topologies, parsing, detection and tests |
+| [Mininet-WiFi](https://github.com/intrig-unicamp/mininet-wifi) | Wireless and SDN network emulation |
+| [Mininet](https://mininet.org/) | Virtual network nodes and namespaces |
+| [Open vSwitch](https://www.openvswitch.org/) | Virtual switching |
+| mac80211_hwsim | Software-emulated Wi-Fi radios |
+| Xvfb | Virtual display for headless graphical dependencies |
+| OpenSSH | Remote administration and local dashboard forwarding |
+| Flask / Jinja / HTML / CSS | Dashboard |
+| unittest / Git / GitHub | Automated testing and version control |
+
+No physical wireless adapter is required for these exercises. A suggested VM configuration is 2 vCPUs, 4 GB RAM and a 30 GB disk; adjust for the host's available resources.
+
+## Installation and environment setup
+
+### 1. Configure the VM
+
+Install Ubuntu Server 24.04 LTS in VirtualBox, create a non-root user (the original lab used `daniel`) and choose a hostname such as `wifi-lab`. Use a NAT adapter for installation and updates, not bridged networking. Keep experimental nodes isolated from external networks.
+
+Inside the VM:
 
 ```bash
 sudo apt update
 sudo apt upgrade -y
+sudo apt install git openssh-server xvfb xauth python3-tk python3-flask -y
 python3 --version
-```
-
-Para configurar o teclado português, se necessário:
-
-```bash
-sudo dpkg-reconfigure keyboard-configuration
-```
-
-## 5. Acesso remoto por SSH
-
-Instalar o servidor SSH na VM:
-
-```bash
-sudo apt install openssh-server -y
 sudo systemctl status ssh.socket
 ```
 
-No Ubuntu 24.04, o SSH pode usar ativação por socket: `ssh.service` pode estar inativo antes de receber uma ligação, enquanto `ssh.socket` está em escuta.
+Optional: configure a Portuguese keyboard using `sudo dpkg-reconfigure keyboard-configuration`.
 
-No VirtualBox, em **Network → Adapter 1 → NAT → Port Forwarding**, configurar:
+### 2. Configure SSH access
 
-| Name | Protocol | Host IP | Host Port | Guest IP | Guest Port |
-| --- | --- | --- | --- | --- | --- |
-| SSH | TCP | 127.0.0.1 | 2222 | (vazio) | 22 |
+In VirtualBox, go to **Network → Adapter 1 → NAT → Port Forwarding** and add a local rule:
 
-No computador principal:
+| Protocol | Host IP | Host port | Guest port |
+| --- | --- | --- | --- |
+| TCP | 127.0.0.1 | 2222 | 22 |
+
+From the host, connect using the account created during installation:
 
 ```bash
 ssh -p 2222 daniel@127.0.0.1
 ```
 
-Verificar a identidade do servidor na primeira ligação e autenticar com a conta da VM. O encaminhamento limitado a `127.0.0.1` evita expor diretamente esta porta à rede local.
+Verify the server's identity on first connection. Keeping the host listener on loopback limits direct access from the LAN.
 
-## 6. Configuração do Git e GitHub
-
-Na VM:
+### 3. Configure Git
 
 ```bash
-sudo apt install git -y
 git config --global user.name "Your Name"
 git config --global user.email "YOUR_GITHUB_NOREPLY_EMAIL"
 git config --global init.defaultBranch main
-git config --global --list
 ```
 
-Gerar uma chave SSH Ed25519 dedicada à VM (não substituir uma chave existente inadvertidamente):
+For authenticated GitHub pushes, use a dedicated VM SSH key or another authorized authentication method. Refer to [GitHub's SSH setup documentation](https://docs.github.com/en/authentication/connecting-to-github-with-ssh). Upload only the public key and never commit credentials or private keys.
 
-```bash
-ssh-keygen -t ed25519 -C "YOUR_GITHUB_NOREPLY_EMAIL"
-eval "$(ssh-agent -s)"
-ssh-add ~/.ssh/id_ed25519
-cat ~/.ssh/id_ed25519.pub
-```
+### 4. Install Mininet-WiFi
 
-Adicionar apenas a chave pública em [GitHub → SSH and GPG keys](https://github.com/settings/keys), protegendo a chave privada com uma passphrase. Confirmar a [fingerprint oficial do GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints) antes da primeira ligação:
-
-```bash
-ssh -T git@github.com
-```
-
-A chave da VM é independente da chave do computador principal. Nunca publicar chaves privadas, passwords ou tokens. Revogar a chave da VM se esta for comprometida.
-
-## 7. Instalação do Mininet-WiFi
-
-Separar o código da ferramenta externa do código deste projeto:
+Keep the upstream emulator separate from the portfolio repository:
 
 ```bash
 mkdir -p ~/tools ~/projects
 cd ~/tools
 git clone https://github.com/intrig-unicamp/mininet-wifi.git
 cd mininet-wifi
-git remote -v
 ```
 
-Consultar o [instalador oficial](https://github.com/intrig-unicamp/mininet-wifi/blob/master/util/install.sh) antes de conceder privilégios de administrador; idealmente criar um snapshot da VM antes da instalação.
+Review the upstream installer and take a VM snapshot before running it with administrator privileges. The original lab used the following installation flags with a virtual display:
 
 ```bash
-sudo util/install.sh -Wlnfv
+sudo xvfb-run -a util/install.sh -Wlnfv
 ```
 
-| Opção | Função |
-| --- | --- |
-| `-W` | Dependências wireless |
-| `-l` | Wmediumd |
-| `-n` | Mininet e Mininet-WiFi |
-| `-f` | OpenFlow |
-| `-v` | Open vSwitch |
+The flags request wireless dependencies, Wmediumd, Mininet, OpenFlow and Open vSwitch. Installation behavior may vary with upstream changes; refer to the official installation guide.
 
-### Resolução de problemas encontrados
-
-**Erro `util/install.sh: command not found`:** inicialmente foi clonado o repositório pessoal em vez do repositório oficial. O instalador encontra-se no repositório `intrig-unicamp/mininet-wifi`, não no projeto pessoal.
-
-**Erro `Cannot load backend 'TkAgg' ... headless`:** o Ubuntu Server não possui um ecrã gráfico disponível. Instalou-se o Xvfb e concluiu-se a instalação usando um ecrã virtual:
-
-```bash
-sudo apt install xvfb xauth python3-tk -y
-cd ~/tools/mininet-wifi
-sudo xvfb-run -a make install
-sudo xvfb-run -a util/install.sh -fv
-```
-
-Estes comandos foram usados para recuperar uma instalação interrompida. Não é necessário refazer todas as etapas se o ambiente já funciona.
-
-**Open vSwitch:** a mensagem de serviço `openvswitch-testcontroller.service not loaded` surgiu durante a instalação. Confirmou-se a presença de Open vSwitch 3.3.9 e o estado ativo do serviço principal:
-
-```bash
-ovs-vsctl --version
-sudo systemctl status openvswitch-switch
-```
-
-**Erro `mn: error: no such option: --wifi`:** o comando global `mn` continuava a apontar para o Mininet convencional. A solução validada foi executar diretamente o binário do repositório Mininet-WiFi:
+Check the emulator using its source-tree entry point:
 
 ```bash
 cd ~/tools/mininet-wifi
 sudo xvfb-run -a env PYTHONPATH="$PWD" python3 bin/mn --wifi
 ```
 
-O Xvfb permite executar o programa headless, mas não mostra uma interface gráfica visível. O comando global `mn` não foi corrigido; o projeto utiliza o caminho explícito para o código-fonte.
+Inside the emulator, run `pingall` and then `exit`.
 
-## 8. Validação da instalação
+<details>
+<summary>Installation troubleshooting from the original lab</summary>
 
-Na consola `mininet-wifi>` da topologia mínima:
+- If `util/install.sh` cannot be found, confirm that you cloned the upstream Mininet-WiFi repository rather than your own project repository.
+- The headless Ubuntu Server installation encountered a Matplotlib TkAgg backend error. Xvfb, xauth and Python Tk were installed, and the interrupted installation was recovered using `sudo xvfb-run -a make install` and `sudo xvfb-run -a util/install.sh -fv`.
+- The global `mn` command still referenced ordinary Mininet and rejected `--wifi`. Running `python3 bin/mn` from the upstream source tree with an explicit PYTHONPATH resolved the issue in this lab.
+- Open vSwitch was verified with `ovs-vsctl --version` and `sudo systemctl status openvswitch-switch`.
+- Xvfb supplies a virtual display; it does not display a desktop on the host.
 
-```text
-nodes
-net
-dump
-sta1 ip addr
-sta2 ip addr
-sta1 iw dev sta1-wlan0 link
-sta1 ping -c 4 sta2
-pingall
-exit
-```
+</details>
 
-Resultados observados na topologia fornecida pelo Mininet-WiFi:
-
-| Indicador | Resultado |
-| --- | --- |
-| Estações | sta1 e sta2 |
-| Access Point e controlador | ap1, c0 |
-| SSID | my-ssid |
-| Frequência | 2412 MHz (canal 1) |
-| Sinal | -36 dBm (simulado) |
-| Latência média do ping de 4 pacotes | 0,202 ms |
-| Perda de pacotes | 0% |
-
-Os valores são resultados de uma emulação local, não medições de uma rede Wi-Fi física.
-
-## 9. Estrutura deste projeto
-
-```text
-~/tools/mininet-wifi/               # Ferramenta externa
-~/projects/Wifi-myproject/          # Repositório pessoal
-    ├── README.md
-    ├── .gitignore
-    ├── topologies/
-    │   ├── basic_topology.py
-    │   ├── multiple_access_points.py
-    │   └── configuration_drift.py
-    ├── tools/
-    │   ├── __init__.py
-    │   └── wireless_monitor.py
-    ├── detection/
-    │   └── anomaly_detector.py
-    ├── simulations/
-    │   └── rogue_ap_simulation.py
-    ├── tests/
-    │   └── test_anomaly_detector.py
-    └── reports/                    # Gerado localmente; ignorado pelo Git
-```
-
-O `.gitignore` exclui relatórios, cache Python, logs e ficheiros `.env`. As pastas vazias não são armazenadas pelo Git.
-
-Para obter o projeto:
+### 5. Clone this project
 
 ```bash
 cd ~/projects
-git clone git@github.com:zindade/Wifi-myproject.git
+git clone https://github.com/zindade/Wifi-myproject.git
 cd Wifi-myproject
 ```
 
-## 10. V1 — Primeira topologia wireless em Python
+For a private repository or GitHub push access, use the authorized SSH clone URL instead.
 
-Código: [`topologies/basic_topology.py`](topologies/basic_topology.py).
+## Run the laboratory
 
-```text
-                  Controller (c0)
-                          |
-                   Access Point (ap1)
-                   SSID: Daniel-Lab
-                   Canal: 6 / 2,4 GHz
-                    /            \
-                 sta1            sta2
-           192.168.10.1/24  192.168.10.2/24
-```
+Run all commands from the root of this repository inside the VM. Mininet-WiFi needs elevated privileges to create virtual network interfaces; the detectors and dashboard do not.
 
-| Configuração | Valor |
-| --- | --- |
-| SSID | Daniel-Lab |
-| Standard | IEEE 802.11g |
-| Canal | 6 (2437 MHz) |
-| Estações | sta1, sta2 |
-| Sub-rede | 192.168.10.0/24 |
-| Controlador SDN | c0 |
-
-Esta topologia básica utiliza uma rede aberta e virtual, exclusivamente para aprendizagem.
-
-O programa cria a rede com `Mininet_wifi()`, define as estações e o AP, configura os nós, estabelece as ligações e inicia a CLI. O bloco `try/finally` tenta garantir a limpeza dos recursos ao terminar.
-
-Executar dentro da VM:
+### Basic topology
 
 ```bash
-cd ~/projects/Wifi-myproject
-sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi" python3 topologies/basic_topology.py
+sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi:$PWD" python3 topologies/basic_topology.py
 ```
 
-Testar com `nodes`, `sta1 ip addr`, `sta1 iw dev sta1-wlan0 link` e `pingall`. A execução da CLI do script V1 foi confirmada; os valores esperados da topologia devem ser verificados em cada nova execução.
+This first topology contains two stations and one AP (Daniel-Lab, channel 6). Use `nodes`, `net` and `pingall` in the emulator console, then `exit`.
 
-## 11. V2 — Multiple Access Points
-
-Ficheiro: [`topologies/multiple_access_points.py`](topologies/multiple_access_points.py).
-
-```text
-                    Controller (c0)
-                    /             \
-                 ap1 ------------- ap2
-             Lab-A (ch 1)     Lab-B (ch 11)
-               /     \          /     \
-             sta1   sta2      sta3   sta4
-```
-
-Os dois APs estão ligados por uma ligação Ethernet virtual (`TCLink`). As quatro estações utilizam uma única sub-rede IPv4 (`192.168.10.0/24`); SSIDs diferentes não implicam, por si só, segmentação IP.
-
-| Estação | IPv4 | SSID | Canal | Frequência |
-| --- | --- | --- | --- | --- |
-| sta1 | 192.168.10.1/24 | Lab-A | 1 | 2412 MHz |
-| sta2 | 192.168.10.2/24 | Lab-A | 1 | 2412 MHz |
-| sta3 | 192.168.10.3/24 | Lab-B | 11 | 2462 MHz |
-| sta4 | 192.168.10.4/24 | Lab-B | 11 | 2462 MHz |
-
-Executar a topologia normal (inclui o monitor V3):
+### Normal multi-AP topology and monitoring
 
 ```bash
-cd ~/projects/Wifi-myproject
 sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi:$PWD" python3 topologies/multiple_access_points.py
 ```
 
-Na CLI do Mininet-WiFi, `pingall` permite verificar a conectividade entre as estações. O resultado observado foi **0% de perda de pacotes (12/12 recebidos)**. Existem 12 testes direcionais porque cada uma das quatro estações comunica com as outras três.
+In the Mininet-WiFi console:
 
-## 12. V3 — Wireless Monitoring e JSON Reporting
-
-Ficheiro: [`tools/wireless_monitor.py`](tools/wireless_monitor.py).
-
-O monitor consulta as interfaces das estações da topologia através de `iw`, interpreta a informação e devolve uma lista de dicionários Python. Cada amostra contém estação, interface, estado de associação, SSID, BSSID, frequência (MHz), sinal (dBm), bitrate (Mbit/s) e timestamp UTC.
-
-Durante o desenvolvimento, todas as estações apareciam inicialmente como `Not connected`, apesar de associarem posteriormente aos APs. A espera fixa de três segundos não resolveu o problema. Foi implementado **polling com timeout**: uma consulta por segundo, até um máximo de 15 segundos por estação, utilizando `time.monotonic()`.
-
-Exemplo ilustrativo de um registo de monitorização:
-
-```json
-{
-    "station": "sta1",
-    "interface": "sta1-wlan0",
-    "status": "connected",
-    "ssid": "Lab-A",
-    "bssid": "02:00:00:00:04:00",
-    "frequency": 2412.0,
-    "signal": -36.0,
-    "bitrate": 9.0,
-    "timestamp": "2026-12-26T11:31:00+00:00"
-}
+```text
+nodes
+pingall
+sta1 iw dev sta1-wlan0 link
+exit
 ```
 
-Cada execução guarda uma nova lista JSON em `reports/wireless_<timestamp>.json`. Para consultar os relatórios após sair da CLI:
+The monitor reads each station's wireless link and writes a timestamped `reports/wireless_*.json` file. Polling with a timeout allows time for stations to associate before collecting telemetry.
 
-```bash
-ls -lh reports/
-```
-
-O diretório de relatórios é ignorado pelo Git. As amostras são de rádios emulados e não representam medições numa rede física. O monitor atual recolhe uma amostra por estação durante o arranque, não efetua captura contínua.
-
-## 13. V4 — Wireless Anomaly Detector
-
-Ficheiro: [`detection/anomaly_detector.py`](detection/anomaly_detector.py).
-
-O motor analisa o relatório mais recente e compara os dados recolhidos com uma baseline explícita de SSID, BSSID e frequência esperados para cada estação autorizada.
-
-| Regra | Severidade |
-| --- | --- |
-| Estação desconhecida no relatório | HIGH |
-| BSSID inesperado | HIGH |
-| SSID inesperado | MEDIUM |
-| Frequência inesperada | MEDIUM |
-| Estação não associada | MEDIUM |
-| Sinal abaixo de -75 dBm | LOW |
+Analyze the latest report:
 
 ```bash
 python3 detection/anomaly_detector.py
 ```
 
-Não necessita de `sudo` ou de uma simulação ativa: analisa os ficheiros gerados anteriormente. No cenário normal, foram observados **0 alertas**.
-
-Limitações: a baseline encontra-se definida no código; os BSSIDs emulados podem mudar entre topologias ou execuções e o limiar RSSI é didático. O detetor analisa apenas as estações presentes no relatório, não descobre por si só APs ou clientes desconhecidos no meio wireless. Um alerta não prova que ocorreu um ataque.
-
-## 14. V5 — Testes automatizados
-
-Ficheiro: [`tests/test_anomaly_detector.py`](tests/test_anomaly_detector.py).
+### ARP monitoring
 
 ```bash
-python3 -m unittest discover -s tests -v
+sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi:$PWD" python3 scenarios/arp_security/arp_lab.py
 ```
 
-| Caso de teste | Resultado observado |
-| --- | --- |
-| Estação normal | PASS |
-| BSSID inesperado | PASS |
-| Estação desconhecida | PASS |
-| SSID inesperado | PASS |
-| Frequência inesperada | PASS |
-| Estação desligada | PASS |
-| Sinal fraco | PASS |
-
-**7/7 testes unitários concluídos com sucesso**, conforme execução local documentada em 26/12/2026. Estes testes validam a lógica das regras com dados de teste, não a eficácia contra ataques reais.
-
-## 15. V6 — Simulação de incidente sintético
-
-Ficheiro: [`simulations/rogue_ap_simulation.py`](simulations/rogue_ap_simulation.py).
-
-O simulador cria uma cópia em memória de um relatório normal e introduz uma associação inesperada fictícia na estação `sta1`. Os dados originais não são modificados. Antes de executar este cenário, gerar um novo relatório com `multiple_access_points.py` e sair da CLI, para que o relatório mais recente corresponda ao cenário normal.
-
-```bash
-python3 -m simulations.rogue_ap_simulation
-```
-
-Resultado observado:
+In the emulator console, communicate with the reference host and inspect normal neighbor entries:
 
 ```text
-[HIGH] sta1: Unexpected BSSID
-[MEDIUM] sta1: Unexpected frequency
-Total alerts: 2
+sta1 ping -c 4 h1
+sta3 ping -c 4 h1
+sta1 ip neigh show
+sta3 ip neigh show
+exit
 ```
 
-Este exercício testa o comportamento do detetor perante indicadores sintéticos de associação inesperada. Não transmite tramas, não cria um AP fraudulento funcional e não executa um ataque Evil Twin.
+The monitor collects IPv4 entries with link-layer addresses before the topology is stopped and saves a nonempty report under `reports/arp_*.json`.
 
-## 16. Teste de integração — Configuration Drift
+The ARP detector requires a verified, nonempty reference report saved locally as `reports/arp_baseline.json`. Establish the expected IP-to-MAC mappings from the known laboratory configuration, not from an unverified observation. Emulated MAC addresses may change between sessions, so maintain a consistent trusted reference when comparing separate observations.
 
-Ficheiro: [`topologies/configuration_drift.py`](topologies/configuration_drift.py).
+Once a trusted baseline and an independent observation exist, run:
 
-Num cenário separado da topologia normal, o AP `Lab-A` é configurado no canal 6 em vez do canal esperado 1. O AP `Lab-B` permanece no canal 11. O monitor recolhe o estado efetivo das associações no ambiente emulado e o analisador compara-o com a baseline original.
+```bash
+python3 detection/arp_detector.py
+```
+
+The absence of alerts from an empty or incomplete observation is not evidence that the network is secure.
+
+### Launch the dashboard
+
+In the VM:
+
+```bash
+python3 dashboard/app.py
+```
+
+On the host, open a separate terminal and establish the local forward:
+
+```bash
+ssh -p 2222 -L 127.0.0.1:5000:127.0.0.1:5000 daniel@127.0.0.1
+```
+
+Keep both processes running and open **http://localhost:5000** in the host browser. Click **Refresh Reports** to load the latest available reports. The Flask development server is intended for local use only; no public hosting or authentication layer is provided.
+
+## Detection rules
+
+| Observation | Severity |
+| --- | --- |
+| Unknown station in the wireless report | HIGH |
+| Unexpected BSSID | HIGH |
+| Unexpected SSID | MEDIUM |
+| Unexpected frequency | MEDIUM |
+| Disconnected station | MEDIUM |
+| Signal below -75 dBm | LOW |
+| Unexpected MAC for an IP present in the trusted ARP baseline | HIGH |
+
+An alert indicates a deviation from the expected state; it is not proof of malicious activity.
+
+## Security validation scenarios
+
+### Configuration drift — integration test
+
+A separate emulated topology uses channel 6 for Lab-A instead of the normal channel 1, while Lab-B remains on channel 11.
 
 ```bash
 sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi:$PWD" python3 topologies/configuration_drift.py
 ```
 
-Sair da CLI com `exit` e analisar o relatório:
+After exiting the console, run the wireless detector or refresh the dashboard. The report shown in the screenshots contains two MEDIUM alerts: unexpected frequency for sta1 and sta2. This tests the full pipeline using data measured inside the emulator during a controlled configuration change.
+
+### Synthetic unexpected-association event
+
+The script `simulations/rogue_ap_simulation.py` tests the detector with modified copies of saved report data. It does not launch a fraudulent access point or transmit attack traffic. The original report remains unchanged.
+
+To exercise the rules, first collect a normal wireless report and then run:
 
 ```bash
-python3 detection/anomaly_detector.py
+python3 -m simulations.rogue_ap_simulation
 ```
 
-Resultado observado na VM:
+The recorded result was one HIGH unexpected-BSSID alert and one MEDIUM unexpected-frequency alert.
 
-```text
-[MEDIUM] sta1: Unexpected frequency
-[MEDIUM] sta2: Unexpected frequency
-Total alerts: 2
+## Test results
+
+```bash
+python3 -m unittest discover -s tests -v
 ```
 
-Este teste valida a cadeia de integração com dados efetivamente medidos no emulador, ao contrário da simulação sintética. Trata-se de uma mudança controlada de configuração, não de um ataque.
-
-## 17. Arquitetura de monitorização
-
-```text
-Mininet-WiFi (topologia normal ou experimental)
-                       |
-                Wireless Monitor
-                       |
-              Parser + JSON Reports
-                       |
-                 Anomaly Detector <--- Baseline
-                       |
-                   Alertas CLI
-
-     Simulador sintético + testes unitários
-                 ---> validação das regras
-```
-
-## 18. Roadmap
-
-| Fase | Estado |
+| Validation | Recorded result |
 | --- | --- |
-| Ambiente virtual, SSH e GitHub | Concluído |
-| V1 — Topologia básica | Concluído |
-| V2 — Multiple Access Points e conectividade | Concluído |
-| V3 — Monitorização, parsing e relatórios JSON | Concluído |
-| V4 — Detetor de anomalias por regras | Concluído |
-| V5 — Sete testes unitários | Concluído |
-| V6 — Incidente sintético | Concluído |
-| Teste de integração de configuration drift | Concluído |
-| Inventário de APs e baseline configurável | Planeado |
-| Validação de autenticação e isolamento | Planeado |
-| Monitorização contínua e Wireless IDS | Planeado |
-| Correlação e Mini SIEM | Planeado |
-| Interface gráfica e integração futura com Sentinel32 | Planeado |
+| Normal multi-AP connectivity | 12/12 directional ping checks; 0% packet loss |
+| Normal wireless report | 0 alerts |
+| Synthetic association deviation | 2 alerts |
+| Emulated configuration drift | 2 MEDIUM alerts |
+| ARP scenario connectivity | 8/8 ICMP replies; 0% packet loss |
+| ARP monitoring | 2 reachable IPv4 neighbor records |
+| Wireless detector unit tests | 7/7 passed |
+| ARP detector unit tests | 4/4 passed |
+| Dashboard | Rendered in the browser with both report categories and wireless alerts |
+| ARP alert integration | Pending trusted baseline and independent observation |
 
-## 19. Diário de desenvolvimento — 26/12/2026
+**11/11 unit tests passed** when rerun against the repository's detector and test source files during this documentation update. The connectivity and dashboard observations are from the author's VM. A full fresh-install integration test was not performed during the documentation update.
 
-- Evolução de uma topologia com um AP para uma rede com dois APs e quatro estações.
-- Conectividade validada: 12/12 respostas, sem perda.
-- Correção de um problema de temporização de associação através de polling e timeout.
-- Implementação de relatórios JSON com timestamps UTC e de regras de deteção.
-- Testes unitários: 7/7.
-- Cenário normal: 0 alertas; cenário sintético: 2 alertas; configuração experimental com mudança de canal: 2 alertas.
+The unit tests cover expected and unexpected associations, unknown stations, disconnected stations, weak signal, ARP baseline construction, normal and unexpected MAC mappings, and empty ARP input. They use local synthetic records and do not require Mininet-WiFi.
 
-Os resultados foram registados a partir das execuções na VM do autor. Não constituem uma avaliação independente nem uma garantia de segurança.
+## Development journey
 
-## 20. Segurança e boas práticas
+| Milestone | Outcome |
+| --- | --- |
+| Environment setup | Ubuntu Server, VirtualBox, SSH and GitHub |
+| First Python topology | One AP and two virtual stations |
+| Multi-AP network | Two APs, four stations and successful connectivity tests |
+| Wireless telemetry | JSON reports, parser and association polling |
+| Detection engine | Explicit per-station wireless baseline and severity rules |
+| Security validation | Synthetic event plus configuration-drift integration test |
+| ARP visibility | Neighbor-table collection and baseline comparison module |
+| Web interface | Local Flask dashboard and documented screenshots |
 
-Executar apenas em ambientes próprios e autorizados. Utilizar uma VM dedicada, evitar pastas partilhadas e credenciais desnecessárias, guardar snapshots e rever scripts antes de executá-los com `sudo`. O modo NAT não substitui o isolamento de uma rede de testes: experiências de segurança devem permanecer em redes virtuais isoladas, sem acesso não necessário a outras redes.
+## Scope and limitations
 
-## 21. Recursos de aprendizagem
+- Educational defensive lab, not a production WIDS, exploit framework or SIEM.
+- Radios and signal readings are emulated; they do not represent physical wireless measurements.
+- Wireless data is sampled at topology startup; ARP data is sampled when leaving the ARP console. The dashboard reads saved reports and does not provide live capture or automatic polling.
+- The topology visualization groups stations by reported SSID, not by verified physical AP identity.
+- Wireless baselines and thresholds are hardcoded. ARP comparison only checks IPs already present in its baseline; unknown or missing entries are not flagged.
+- ARP alert integration still requires a trusted local baseline and validation against an independent observation. The screenshots do not demonstrate a detected ARP incident.
+- Reports, Python caches, logs and environment files are excluded from Git. Generate your own reports in the laboratory.
+- Run only in your own authorized, isolated virtual environment. Review upstream scripts before elevated execution and preserve VM snapshots. No real-world attacks were executed as part of the documented validation.
 
-- [Repositório oficial Mininet-WiFi](https://github.com/intrig-unicamp/mininet-wifi)
-- [Documentação de instalação](https://mininet-wifi.github.io/get-started/)
-- [Documentação de utilização](https://mininet-wifi.github.io/usage/)
-- [Exemplos Python](https://github.com/intrig-unicamp/mininet-wifi/tree/master/examples)
-- [Livro gratuito sobre Mininet-WiFi](https://github.com/ramonfontes/mn-wifi-ebook/)
-- [Documentação do módulo mac80211_hwsim](https://wireless.docs.kernel.org/en/latest/en/users/drivers/mac80211_hwsim.html)
+Potential future work includes configurable baselines, report correlation and continuous defensive monitoring. These are outside the current portfolio milestone.
+
+## Learning resources
+
+- [Mininet-WiFi upstream repository](https://github.com/intrig-unicamp/mininet-wifi)
+- [Mininet-WiFi installation documentation](https://mininet-wifi.github.io/get-started/)
+- [Mininet-WiFi usage guide](https://mininet-wifi.github.io/usage/)
+- [Python topology examples](https://github.com/intrig-unicamp/mininet-wifi/tree/master/examples)
+- [mac80211_hwsim documentation](https://wireless.docs.kernel.org/en/latest/en/users/drivers/mac80211_hwsim.html)
+- [Flask documentation](https://flask.palletsprojects.com/)
+- [Python unittest documentation](https://docs.python.org/3/library/unittest.html)
 
 ---
 
-Projeto pessoal de Daniel Silva — aprendizagem prática de Python, redes e cibersegurança.
+Personal cybersecurity and software development portfolio project by **Daniel Silva**.
