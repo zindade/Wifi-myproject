@@ -211,11 +211,24 @@ Os valores são resultados de uma emulação local, não medições de uma rede 
 ~/tools/mininet-wifi/               # Ferramenta externa
 ~/projects/Wifi-myproject/          # Repositório pessoal
     ├── README.md
-    └── topologies/
-        └── basic_topology.py
+    ├── .gitignore
+    ├── topologies/
+    │   ├── basic_topology.py
+    │   ├── multiple_access_points.py
+    │   └── configuration_drift.py
+    ├── tools/
+    │   ├── __init__.py
+    │   └── wireless_monitor.py
+    ├── detection/
+    │   └── anomaly_detector.py
+    ├── simulations/
+    │   └── rogue_ap_simulation.py
+    ├── tests/
+    │   └── test_anomaly_detector.py
+    └── reports/                    # Gerado localmente; ignorado pelo Git
 ```
 
-As pastas locais `tools/`, `tests/` e `docs/` destinam-se a futuras funcionalidades e poderão não aparecer no GitHub enquanto estiverem vazias.
+O `.gitignore` exclui relatórios, cache Python, logs e ficheiros `.env`. As pastas vazias não são armazenadas pelo Git.
 
 Para obter o projeto:
 
@@ -262,23 +275,209 @@ sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi" python3 topologies/ba
 
 Testar com `nodes`, `sta1 ip addr`, `sta1 iw dev sta1-wlan0 link` e `pingall`. A execução da CLI do script V1 foi confirmada; os valores esperados da topologia devem ser verificados em cada nova execução.
 
-## 11. Roadmap
+## 11. V2 — Multiple Access Points
 
-- [x] Configurar VM Ubuntu Server, SSH e GitHub.
-- [x] Instalar Mininet-WiFi e dependências.
-- [x] Validar a conectividade da topologia mínima.
-- [x] Criar e executar uma primeira topologia própria em Python.
-- [ ] Criar topologias com vários APs e estações.
-- [ ] Desenvolver monitorização de conectividade, canais e sinal.
-- [ ] Avaliar configurações de segurança e isolamento entre clientes.
-- [ ] Desenvolver deteção defensiva de anomalias com dados de laboratório.
-- [ ] Adicionar testes, relatórios e visualização gráfica.
+Ficheiro: [`topologies/multiple_access_points.py`](topologies/multiple_access_points.py).
 
-## 12. Segurança e boas práticas
+```text
+                    Controller (c0)
+                    /             \
+                 ap1 ------------- ap2
+             Lab-A (ch 1)     Lab-B (ch 11)
+               /     \          /     \
+             sta1   sta2      sta3   sta4
+```
+
+Os dois APs estão ligados por uma ligação Ethernet virtual (`TCLink`). As quatro estações utilizam uma única sub-rede IPv4 (`192.168.10.0/24`); SSIDs diferentes não implicam, por si só, segmentação IP.
+
+| Estação | IPv4 | SSID | Canal | Frequência |
+| --- | --- | --- | --- | --- |
+| sta1 | 192.168.10.1/24 | Lab-A | 1 | 2412 MHz |
+| sta2 | 192.168.10.2/24 | Lab-A | 1 | 2412 MHz |
+| sta3 | 192.168.10.3/24 | Lab-B | 11 | 2462 MHz |
+| sta4 | 192.168.10.4/24 | Lab-B | 11 | 2462 MHz |
+
+Executar a topologia normal (inclui o monitor V3):
+
+```bash
+cd ~/projects/Wifi-myproject
+sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi:$PWD" python3 topologies/multiple_access_points.py
+```
+
+Na CLI do Mininet-WiFi, `pingall` permite verificar a conectividade entre as estações. O resultado observado foi **0% de perda de pacotes (12/12 recebidos)**. Existem 12 testes direcionais porque cada uma das quatro estações comunica com as outras três.
+
+## 12. V3 — Wireless Monitoring e JSON Reporting
+
+Ficheiro: [`tools/wireless_monitor.py`](tools/wireless_monitor.py).
+
+O monitor consulta as interfaces das estações da topologia através de `iw`, interpreta a informação e devolve uma lista de dicionários Python. Cada amostra contém estação, interface, estado de associação, SSID, BSSID, frequência (MHz), sinal (dBm), bitrate (Mbit/s) e timestamp UTC.
+
+Durante o desenvolvimento, todas as estações apareciam inicialmente como `Not connected`, apesar de associarem posteriormente aos APs. A espera fixa de três segundos não resolveu o problema. Foi implementado **polling com timeout**: uma consulta por segundo, até um máximo de 15 segundos por estação, utilizando `time.monotonic()`.
+
+Exemplo ilustrativo de um registo de monitorização:
+
+```json
+{
+    "station": "sta1",
+    "interface": "sta1-wlan0",
+    "status": "connected",
+    "ssid": "Lab-A",
+    "bssid": "02:00:00:00:04:00",
+    "frequency": 2412.0,
+    "signal": -36.0,
+    "bitrate": 9.0,
+    "timestamp": "2026-12-26T11:31:00+00:00"
+}
+```
+
+Cada execução guarda uma nova lista JSON em `reports/wireless_<timestamp>.json`. Para consultar os relatórios após sair da CLI:
+
+```bash
+ls -lh reports/
+```
+
+O diretório de relatórios é ignorado pelo Git. As amostras são de rádios emulados e não representam medições numa rede física. O monitor atual recolhe uma amostra por estação durante o arranque, não efetua captura contínua.
+
+## 13. V4 — Wireless Anomaly Detector
+
+Ficheiro: [`detection/anomaly_detector.py`](detection/anomaly_detector.py).
+
+O motor analisa o relatório mais recente e compara os dados recolhidos com uma baseline explícita de SSID, BSSID e frequência esperados para cada estação autorizada.
+
+| Regra | Severidade |
+| --- | --- |
+| Estação desconhecida no relatório | HIGH |
+| BSSID inesperado | HIGH |
+| SSID inesperado | MEDIUM |
+| Frequência inesperada | MEDIUM |
+| Estação não associada | MEDIUM |
+| Sinal abaixo de -75 dBm | LOW |
+
+```bash
+python3 detection/anomaly_detector.py
+```
+
+Não necessita de `sudo` ou de uma simulação ativa: analisa os ficheiros gerados anteriormente. No cenário normal, foram observados **0 alertas**.
+
+Limitações: a baseline encontra-se definida no código; os BSSIDs emulados podem mudar entre topologias ou execuções e o limiar RSSI é didático. O detetor analisa apenas as estações presentes no relatório, não descobre por si só APs ou clientes desconhecidos no meio wireless. Um alerta não prova que ocorreu um ataque.
+
+## 14. V5 — Testes automatizados
+
+Ficheiro: [`tests/test_anomaly_detector.py`](tests/test_anomaly_detector.py).
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+| Caso de teste | Resultado observado |
+| --- | --- |
+| Estação normal | PASS |
+| BSSID inesperado | PASS |
+| Estação desconhecida | PASS |
+| SSID inesperado | PASS |
+| Frequência inesperada | PASS |
+| Estação desligada | PASS |
+| Sinal fraco | PASS |
+
+**7/7 testes unitários concluídos com sucesso**, conforme execução local documentada em 26/12/2026. Estes testes validam a lógica das regras com dados de teste, não a eficácia contra ataques reais.
+
+## 15. V6 — Simulação de incidente sintético
+
+Ficheiro: [`simulations/rogue_ap_simulation.py`](simulations/rogue_ap_simulation.py).
+
+O simulador cria uma cópia em memória de um relatório normal e introduz uma associação inesperada fictícia na estação `sta1`. Os dados originais não são modificados. Antes de executar este cenário, gerar um novo relatório com `multiple_access_points.py` e sair da CLI, para que o relatório mais recente corresponda ao cenário normal.
+
+```bash
+python3 -m simulations.rogue_ap_simulation
+```
+
+Resultado observado:
+
+```text
+[HIGH] sta1: Unexpected BSSID
+[MEDIUM] sta1: Unexpected frequency
+Total alerts: 2
+```
+
+Este exercício testa o comportamento do detetor perante indicadores sintéticos de associação inesperada. Não transmite tramas, não cria um AP fraudulento funcional e não executa um ataque Evil Twin.
+
+## 16. Teste de integração — Configuration Drift
+
+Ficheiro: [`topologies/configuration_drift.py`](topologies/configuration_drift.py).
+
+Num cenário separado da topologia normal, o AP `Lab-A` é configurado no canal 6 em vez do canal esperado 1. O AP `Lab-B` permanece no canal 11. O monitor recolhe o estado efetivo das associações no ambiente emulado e o analisador compara-o com a baseline original.
+
+```bash
+sudo xvfb-run -a env PYTHONPATH="$HOME/tools/mininet-wifi:$PWD" python3 topologies/configuration_drift.py
+```
+
+Sair da CLI com `exit` e analisar o relatório:
+
+```bash
+python3 detection/anomaly_detector.py
+```
+
+Resultado observado na VM:
+
+```text
+[MEDIUM] sta1: Unexpected frequency
+[MEDIUM] sta2: Unexpected frequency
+Total alerts: 2
+```
+
+Este teste valida a cadeia de integração com dados efetivamente medidos no emulador, ao contrário da simulação sintética. Trata-se de uma mudança controlada de configuração, não de um ataque.
+
+## 17. Arquitetura de monitorização
+
+```text
+Mininet-WiFi (topologia normal ou experimental)
+                       |
+                Wireless Monitor
+                       |
+              Parser + JSON Reports
+                       |
+                 Anomaly Detector <--- Baseline
+                       |
+                   Alertas CLI
+
+     Simulador sintético + testes unitários
+                 ---> validação das regras
+```
+
+## 18. Roadmap
+
+| Fase | Estado |
+| --- | --- |
+| Ambiente virtual, SSH e GitHub | Concluído |
+| V1 — Topologia básica | Concluído |
+| V2 — Multiple Access Points e conectividade | Concluído |
+| V3 — Monitorização, parsing e relatórios JSON | Concluído |
+| V4 — Detetor de anomalias por regras | Concluído |
+| V5 — Sete testes unitários | Concluído |
+| V6 — Incidente sintético | Concluído |
+| Teste de integração de configuration drift | Concluído |
+| Inventário de APs e baseline configurável | Planeado |
+| Validação de autenticação e isolamento | Planeado |
+| Monitorização contínua e Wireless IDS | Planeado |
+| Correlação e Mini SIEM | Planeado |
+| Interface gráfica e integração futura com Sentinel32 | Planeado |
+
+## 19. Diário de desenvolvimento — 26/12/2026
+
+- Evolução de uma topologia com um AP para uma rede com dois APs e quatro estações.
+- Conectividade validada: 12/12 respostas, sem perda.
+- Correção de um problema de temporização de associação através de polling e timeout.
+- Implementação de relatórios JSON com timestamps UTC e de regras de deteção.
+- Testes unitários: 7/7.
+- Cenário normal: 0 alertas; cenário sintético: 2 alertas; configuração experimental com mudança de canal: 2 alertas.
+
+Os resultados foram registados a partir das execuções na VM do autor. Não constituem uma avaliação independente nem uma garantia de segurança.
+
+## 20. Segurança e boas práticas
 
 Executar apenas em ambientes próprios e autorizados. Utilizar uma VM dedicada, evitar pastas partilhadas e credenciais desnecessárias, guardar snapshots e rever scripts antes de executá-los com `sudo`. O modo NAT não substitui o isolamento de uma rede de testes: experiências de segurança devem permanecer em redes virtuais isoladas, sem acesso não necessário a outras redes.
 
-## 13. Recursos de aprendizagem
+## 21. Recursos de aprendizagem
 
 - [Repositório oficial Mininet-WiFi](https://github.com/intrig-unicamp/mininet-wifi)
 - [Documentação de instalação](https://mininet-wifi.github.io/get-started/)
