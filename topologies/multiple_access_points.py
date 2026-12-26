@@ -2,6 +2,7 @@ from mn_wifi.net import Mininet_wifi
 from mn_wifi.cli import CLI
 from mininet.log import setLogLevel
 from mininet.link import TCLink
+from tools.wireless_monitor import monitor_stations
 
 
 def topology():
@@ -15,7 +16,7 @@ def topology():
         sta3 = net.addStation("sta3", ip="192.168.10.3/24")
         sta4 = net.addStation("sta4", ip="192.168.10.4/24")
 
-        # Create access points
+        # Create access point 1
         ap1 = net.addAccessPoint(
             "ap1",
             ssid="Lab-A",
@@ -23,6 +24,7 @@ def topology():
             channel="1"
         )
 
+        # Create access point 2
         ap2 = net.addAccessPoint(
             "ap2",
             ssid="Lab-B",
@@ -51,6 +53,10 @@ def topology():
         ap1.start([c0])
         ap2.start([c0])
 
+        # Monitor wireless stations
+        monitor_stations(net)
+
+        # Start interactive CLI
         CLI(net)
 
     finally:
@@ -59,4 +65,4 @@ def topology():
 
 if __name__ == "__main__":
     setLogLevel("info")
-    topology()
+    topology()  
